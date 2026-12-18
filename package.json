@@ -1,6 +1,6 @@
 {
   "name": "ciacco-apple-music-plugin",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -8,7 +8,7 @@
     "node": ">=22"
   },
   "dependencies": {
-    "@ciacco/provider-kit": "github:dbqp01/ciacco-provider-kit#v0.2.1"
+    "@ciacco/provider-kit": "github:dbqp01/ciacco-provider-kit#v0.2.2"
   },
   "scripts": {
     "start": "node src/server.mjs",

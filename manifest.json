@@ -1,20 +1,30 @@
 {
   "id": "apple-music",
   "name": "Apple Music (comunitario)",
-  "version": "0.3.0",
-  "description": "Conector comunitario no oficial de Apple Music. El catálogo público funciona sin cuenta y el modo invitado reproduce canciones completas mediante una coincidencia estricta en YouTube Music, etiquetada como audio alterno; nunca usa las previews de 30 s de iTunes como canción completa. Al conectar una cuenta Apple Music con suscripción activa, AMDL como proceso externo AGPL descarga/descifra ALAC y lo entrega como FLAC nativo cacheado con Range/206. Login por navegador en la consola local de AMDL, con 2FA, sin copiar cookies.",
+  "version": "0.4.0",
+  "description": "Conector comunitario no oficial de Apple Music. El catálogo público funciona sin cuenta y el modo invitado reproduce canciones completas mediante una coincidencia estricta en YouTube Music, etiquetada como audio alterno; nunca usa las previews de 30 s de iTunes como canción completa. Al conectar una cuenta Apple Music con suscripción activa, AMDL como proceso externo AGPL descarga/descifra ALAC y lo entrega como FLAC nativo cacheado con Range/206, y permite importar Favoritos, playlists y artistas seguidos. Login por navegador en la consola local de AMDL, con 2FA, sin copiar cookies.",
   "author": "Comunidad de Ciacco",
   "license": "MIT",
   "apiVersion": 1,
   "runtime": "http",
   "endpoint": "http://127.0.0.1:7410",
-  "capabilities": ["home", "health", "search", "stream", "download", "auth"],
+  "capabilities": [
+    "home",
+    "health",
+    "search",
+    "stream",
+    "download",
+    "import_playlists",
+    "import_likes",
+    "import_subscriptions",
+    "auth"
+  ],
   "lossless": true,
   "accountRequirements": {
     "catalog": "Sin cuenta (catálogo público de Apple Music)",
     "audio": "Sin cuenta en modo invitado por YouTube Music; con cuenta Apple Music activa usa AMDL como audio nativo",
     "lossless": "Cuenta Apple Music con suscripción activa; AMDL entrega ALAC/FLAC nativo y lo cachea",
-    "import": "No disponible todavía"
+    "import": "Cuenta Apple Music con suscripción activa; Favoritos, playlists y artistas seguidos mediante la biblioteca de AMDL"
   },
   "allowedDomains": [
     "itunes.apple.com",
@@ -30,12 +40,12 @@
   "service": {
     "artifacts": [
       {
-        "url": "https://github.com/dbqp01/ciacco-apple-music/releases/download/v0.3.0/ciacco-apple-music.exe",
-        "sha256": "5d6da67674707d9a710259e73a000b87b89e4f2dc25a4f221ff9ac9af2fb8150",
+        "url": "https://github.com/dbqp01/ciacco-apple-music/releases/download/v0.4.0/ciacco-apple-music.exe",
+        "sha256": "6827e0638e6f813b2323e7cb929cac84591c0ffb8e82011a4fe2684eb3b01854",
         "file": "ciacco-apple-music.exe"
       },
       {
-        "url": "https://github.com/dbqp01/ciacco-apple-music/releases/download/v0.3.0/amdl.exe",
+        "url": "https://github.com/dbqp01/ciacco-apple-music/releases/download/v0.4.0/amdl.exe",
         "sha256": "da72692e129ddf7a66fc589cd6a48e4c30c0ef27303483027e0eae993d6ef14c",
         "file": "amdl.exe"
       },

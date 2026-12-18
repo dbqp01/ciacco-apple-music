@@ -207,3 +207,104 @@ test("AMDL remains guest-only when there is no active account", async () => {
     fs.rmSync(dataDir, { recursive: true, force: true });
   }
 });
+
+test("AMDL imports favorites, playlists and followed artists from the Apple library cache", async () => {
+  const { dataDir } = nativeFileFixture();
+  const calls = [];
+  const rawTrack = (id, name) => ({
+    song_id: id,
+    catalog_id: `90${id}`,
+    name,
+    artist_name: "Daft Punk",
+    album_name: "Discovery",
+    duration_ms: 320000,
+    artwork_url: "https://is1-ssl.mzstatic.com/image/100x100bb.jpg",
+  });
+  try {
+    const bridge = new AmdlBridge({
+      dataDir,
+      env: {},
+      externalOrigin: "http://amdl.test",
+      fetch: async (input, init = {}) => {
+        const url = new URL(String(input));
+        calls.push(`${init.method || "GET"} ${url.pathname}`);
+        if (url.pathname === "/api/v1/accounts") {
+          return jsonResponse({
+            accounts: [{ id: "acct1", region: "us", state: "active" }],
+          });
+        }
+        if (url.pathname === "/api/v1/accounts/acct1") {
+          return jsonResponse({ id: "acct1", apple_library: true });
+        }
+        if (url.pathname === "/api/v1/apple-library/sync") {
+          return jsonResponse({ state: "running" }, 202);
+        }
+        if (url.pathname === "/api/v1/apple-library/status") {
+          return jsonResponse({
+            accounts: [{ account_id: "acct1", state: "idle", counts: { songs: 5 } }],
+          });
+        }
+        if (url.pathname === "/api/v1/apple-library/playlists") {
+          return jsonResponse({
+            total: 2,
+            items: [
+              { id: "p.fav", name: "Favoritos", playlist_kind: "favorites" },
+              {
+                id: "p.own",
+                name: "Mi lista",
+                track_count: 2,
+                artwork_url: "https://is1-ssl.mzstatic.com/image/100x100bb.jpg",
+              },
+            ],
+          });
+        }
+        if (url.pathname === "/api/v1/apple-library/playlists/p.fav/tracks") {
+          return jsonResponse({
+            items: [rawTrack("1", "One More Time"), rawTrack("2", "Aerodynamic")],
+          });
+        }
+        if (url.pathname === "/api/v1/apple-library/playlists/p.own/tracks") {
+          return jsonResponse({
+            items: [rawTrack("1", "One More Time"), rawTrack("3", "Digital Love")],
+          });
+        }
+        if (url.pathname === "/api/v1/apple-library/artists") {
+          return jsonResponse({
+            total: 1,
+            items: [
+              {
+                id: "r.1",
+                catalog_id: "5468295",
+                name: "Daft Punk",
+                artwork_url: "https://is1-ssl.mzstatic.com/image/100x100bb.jpg",
+              },
+            ],
+          });
+        }
+        throw new Error(`Unexpected AMDL URL ${url}`);
+      },
+    });
+    const auth = await bridge.authStatus();
+    assert.equal(auth.authenticated, true);
+    assert.equal(auth.libraryImportAvailable, true);
+    const playlists = await bridge.listUserPlaylists(0);
+    assert.deepEqual(
+      playlists.playlists.map((playlist) => playlist.title),
+      ["Favoritos", "Mi lista"],
+    );
+    const detail = await bridge.getPlaylist("p.own");
+    assert.equal(detail.playlist.title, "Mi lista");
+    assert.equal(detail.tracks.length, 2);
+    assert.equal(detail.tracks[0].remoteId, "901");
+    assert.equal(detail.tracks[0].lossless, true);
+    const likes = await bridge.getLikes(0);
+    assert.equal(likes.tracks.length, 2);
+    const subscriptions = await bridge.getSubscriptions(0);
+    assert.equal(subscriptions.artists[0].remoteId, "5468295");
+    assert.ok(calls.includes("PATCH /api/v1/accounts/acct1"));
+    assert.ok(calls.includes("POST /api/v1/apple-library/sync"));
+    await bridge.close();
+  } finally {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});

@@ -174,3 +174,86 @@ test("Apple Music serves a verified native file with HTTP Range", async () => {
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("Apple Music library routes require AMDL auth and return playlists when connected", async () => {
+  const port = await freePort();
+  const origin = `http://127.0.0.1:${port}`;
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "ciacco-apple-import-"));
+  const server = createPluginServer({
+    origin,
+    dataDir: directory,
+    sidecarToken: "apm_test",
+    env: {},
+    youtube: { async close() {} },
+    amdl: {
+      async activeAccount() {
+        return { id: "acct1", state: "active" };
+      },
+      async listUserPlaylists() {
+        return {
+          playlists: [{ kind: "playlist", remoteId: "p.own", title: "Mi lista" }],
+        };
+      },
+      async getPlaylist(id) {
+        return {
+          playlist: { kind: "playlist", remoteId: id, title: "Mi lista" },
+          tracks: [
+            {
+              kind: "track",
+              remoteId: "901",
+              title: "One More Time",
+              artists: ["Daft Punk"],
+              album: "Discovery",
+              durationMs: 320000,
+              lossless: true,
+            },
+          ],
+        };
+      },
+      async close() {},
+    },
+  });
+  await new Promise((resolve) => server.listen(port, "127.0.0.1", resolve));
+  try {
+    const headers = { Authorization: "Bearer apm_test" };
+    const playlists = await fetch(`${origin}/v1/user/playlists?page=0`, { headers });
+    assert.equal(playlists.status, 200);
+    assert.equal((await playlists.json()).playlists[0].title, "Mi lista");
+    const detail = await fetch(`${origin}/v1/playlists/p.own`, { headers });
+    assert.equal(detail.status, 200);
+    assert.equal((await detail.json()).tracks[0].remoteId, "901");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("Apple Music import without an AMDL account reports auth_required", async () => {
+  const port = await freePort();
+  const origin = `http://127.0.0.1:${port}`;
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "ciacco-apple-guest-import-"));
+  const server = createPluginServer({
+    origin,
+    dataDir: directory,
+    sidecarToken: "apm_test",
+    env: {},
+    youtube: { async close() {} },
+    amdl: {
+      async activeAccount() {
+        return null;
+      },
+      async close() {},
+    },
+  });
+  await new Promise((resolve) => server.listen(port, "127.0.0.1", resolve));
+  try {
+    const response = await fetch(`${origin}/v1/user/likes?page=0`, {
+      headers: { Authorization: "Bearer apm_test" },
+    });
+    assert.equal(response.status, 401);
+    assert.equal((await response.json()).error.code, "auth_required");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});

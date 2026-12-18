@@ -17,7 +17,7 @@ import {
   tokensMatch,
   YoutubeError,
 } from "@ciacco/provider-kit";
-import { AmdlBridge } from "./amdl.mjs";
+import { AmdlBridge, AmdlError } from "./amdl.mjs";
 import { AppleCatalog } from "./catalog.mjs";
 
 const PLUGIN_ID = "apple-music";
@@ -102,6 +102,24 @@ export function createPluginServer(options = {}) {
     error:
       "Modo invitado: no hace falta cuenta para el catálogo ni para el audio por YouTube Music.",
   });
+  const pageParam = (value) => {
+    const page = Number(value ?? 0);
+    if (!Number.isSafeInteger(page) || page < 0 || page > 100_000) {
+      throw new ProviderError(400, "invalid_argument", "La página no es válida.");
+    }
+    return page;
+  };
+  const requireAmdlAccount = async () => {
+    const account = await amdl.activeAccount?.();
+    if (!account) {
+      throw new ProviderError(
+        401,
+        "auth_required",
+        "Conecta una cuenta Apple Music con suscripción activa para importar tu biblioteca.",
+      );
+    }
+    return account;
+  };
 
   const server = createHttpServer(async (request, response) => {
     try {
@@ -208,6 +226,36 @@ export function createPluginServer(options = {}) {
         sendJson(response, 200, await youtube.resolveTrack(track, quality));
         return;
       }
+      if (url.pathname === "/v1/user/playlists") {
+        if (method !== "GET") return methodNotAllowed(response, "GET");
+        await requireAmdlAccount();
+        sendJson(
+          response,
+          200,
+          await amdl.listUserPlaylists(pageParam(url.searchParams.get("page"))),
+        );
+        return;
+      }
+      if (url.pathname === "/v1/user/likes") {
+        if (method !== "GET") return methodNotAllowed(response, "GET");
+        await requireAmdlAccount();
+        sendJson(
+          response,
+          200,
+          await amdl.getLikes(pageParam(url.searchParams.get("page"))),
+        );
+        return;
+      }
+      if (url.pathname === "/v1/user/subscriptions") {
+        if (method !== "GET") return methodNotAllowed(response, "GET");
+        await requireAmdlAccount();
+        sendJson(
+          response,
+          200,
+          await amdl.getSubscriptions(pageParam(url.searchParams.get("page"))),
+        );
+        return;
+      }
       const parts = url.pathname
         .split("/")
         .filter(Boolean)
@@ -222,10 +270,25 @@ export function createPluginServer(options = {}) {
         sendJson(response, 200, await catalog.getArtist(parts[2]));
         return;
       }
+      if (parts.length === 3 && parts[0] === "v1" && parts[1] === "playlists") {
+        if (method !== "GET") return methodNotAllowed(response, "GET");
+        await requireAmdlAccount();
+        const detail = await amdl.getPlaylist?.(parts[2]);
+        if (!detail) {
+          sendError(response, 404, "not_available", "Playlist de Apple Music no encontrada.");
+          return;
+        }
+        sendJson(response, 200, detail);
+        return;
+      }
       sendError(response, 404, "not_found", "Operación no disponible en Apple Music.");
     } catch (error) {
       if (response.headersSent) return response.destroy();
-      if (error instanceof ProviderError || error instanceof YoutubeError) {
+      if (
+        error instanceof ProviderError ||
+        error instanceof YoutubeError ||
+        error instanceof AmdlError
+      ) {
         sendError(response, error.status, error.code, error.message);
       } else {
         sendError(

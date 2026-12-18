@@ -11,7 +11,7 @@ const BACKGROUND_BUDGET_MS = 10 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 512;
 const MAX_JSON_BYTES = 4 * 1024 * 1024;
 
-class AmdlError extends Error {
+export class AmdlError extends Error {
   constructor(status, code, message) {
     super(message);
     this.name = "AmdlError";
@@ -88,6 +88,59 @@ function albumFileFor(album, songId) {
   return main && typeof main.path === "string" ? main : null;
 }
 
+function mapLibraryTrack(item) {
+  const id = String(item?.catalog_id || item?.song_id || item?.id || "").trim();
+  const title = String(item?.name || "").trim();
+  if (!id || !title) return null;
+  const artist = String(item?.artist_name || "").trim();
+  const duration = Number(item?.duration_ms || 0);
+  const mapped = {
+    kind: "track",
+    remoteId: id,
+    title,
+    artists: artist ? [artist] : [],
+    album: String(item?.album_name || "").trim(),
+    durationMs: Number.isFinite(duration) && duration > 0 ? Math.round(duration) : 0,
+    lossless: true,
+  };
+  if (typeof item?.artwork_url === "string" && item.artwork_url.startsWith("https://")) {
+    mapped.artworkUrl = item.artwork_url;
+  }
+  return mapped;
+}
+
+function mapLibraryPlaylist(item) {
+  const id = String(item?.id || "").trim();
+  const title = String(item?.name || "").trim();
+  if (!id || !title) return null;
+  const mapped = {
+    kind: "playlist",
+    remoteId: id,
+    title,
+  };
+  const count = Number(item?.track_count);
+  if (Number.isFinite(count) && count >= 0) mapped.trackCount = Math.round(count);
+  if (typeof item?.artwork_url === "string" && item.artwork_url.startsWith("https://")) {
+    mapped.artworkUrl = item.artwork_url;
+  }
+  return mapped;
+}
+
+function mapLibraryArtist(item) {
+  const id = String(item?.catalog_id || item?.id || "").trim();
+  const name = String(item?.name || "").trim();
+  if (!id || !name) return null;
+  const mapped = {
+    kind: "artist",
+    remoteId: id,
+    name,
+  };
+  if (typeof item?.artwork_url === "string" && item.artwork_url.startsWith("https://")) {
+    mapped.artworkUrl = item.artwork_url;
+  }
+  return mapped;
+}
+
 export class AmdlBridge {
   constructor({
     dataDir,
@@ -111,6 +164,8 @@ export class AmdlBridge {
     this.albumIds = new Map();
     this.queuedAt = new Map();
     this.backgroundPolls = new Map();
+    this.libraryReadyAt = new Map();
+    this.playlistMeta = new Map();
     this.controlDir = path.join(dataDir, "amdl");
     this.downloadsDir = path.join(this.controlDir, "downloads");
     this.tempDir = path.join(this.controlDir, "temp");
@@ -155,11 +210,13 @@ export class AmdlBridge {
     const payload = await readJson(response);
     if (!response.ok) {
       const error = payload?.error || {};
-      throw new AmdlError(
+      const failure = new AmdlError(
         response.status,
         String(error.code || "upstream_error"),
         String(error.message || `AMDL respondió HTTP ${response.status}`),
       );
+      failure.details = error.details;
+      throw failure;
     }
     return payload;
   }
@@ -211,11 +268,15 @@ export class AmdlBridge {
       stdio: "ignore",
       windowsHide: true,
     });
+    let spawnFailed = false;
+    child.once("error", () => {
+      spawnFailed = true;
+    });
     this.child = child;
     this.origin = origin;
     const deadline = Date.now() + HEALTH_TIMEOUT_MS;
     while (Date.now() < deadline && !this.closed) {
-      if (child.exitCode !== null) {
+      if (spawnFailed || child.exitCode !== null) {
         this.origin = "";
         this.child = null;
         return null;
@@ -268,7 +329,7 @@ export class AmdlBridge {
       this.authPendingSince = 0;
       return {
         authenticated: true,
-        libraryImportAvailable: false,
+        libraryImportAvailable: true,
         method: "browser",
         state: "connected",
         account: String(account.name || ""),
@@ -347,7 +408,8 @@ export class AmdlBridge {
     const record = this.fileCache.get(remoteId);
     if (!record) return null;
     try {
-      if (fs.statSync(record.path).isFile() && fs.statSync(record.path).size > 0) {
+      const stat = fs.statSync(record.path);
+      if (stat.isFile() && stat.size > 0) {
         return record;
       }
     } catch {}
@@ -437,6 +499,15 @@ export class AmdlBridge {
       if (!(error instanceof AmdlError) || error.code !== "no_urls_accepted") {
         throw error;
       }
+      const results = Array.isArray(error.details?.results) ? error.details.results : [];
+      const alreadyQueued =
+        results.length > 0 &&
+        results.every((result) =>
+          ["accepted", "pending", "already_downloaded", "duplicate_active"].includes(
+            result?.status,
+          ),
+        );
+      if (!alreadyQueued) throw error;
     }
   }
 
@@ -492,6 +563,155 @@ export class AmdlBridge {
     return null;
   }
 
+  async ensureLibrary(account) {
+    if (!account?.id) return null;
+    const last = this.libraryReadyAt.get(account.id) || 0;
+    if (Date.now() - last < 30_000) return account;
+    try {
+      await this.request(`/api/v1/accounts/${encodeURIComponent(account.id)}`, {
+        method: "PATCH",
+        body: { apple_library: true },
+        timeoutMs: 5000,
+      });
+    } catch {}
+    let running = false;
+    try {
+      await this.request("/api/v1/apple-library/sync", {
+        method: "POST",
+        body: { mode: "incremental", account: account.id },
+        timeoutMs: 8000,
+      });
+      running = true;
+    } catch (error) {
+      if (error instanceof AmdlError && error.code === "apple_library_sync_running") {
+        running = true;
+      }
+    }
+    const deadline = Date.now() + 7000;
+    while (running && Date.now() < deadline && !this.closed) {
+      try {
+        const status = await this.request("/api/v1/apple-library/status", {
+          timeoutMs: 4000,
+        });
+        const entries = Array.isArray(status?.accounts) ? status.accounts : [];
+        const current =
+          entries.find((entry) => entry?.account_id === account.id) || entries[0] || null;
+        if (!current || current.state !== "running") break;
+      } catch {
+        break;
+      }
+      await wait(600);
+    }
+    this.libraryReadyAt.set(account.id, Date.now());
+    return account;
+  }
+
+  async libraryPage(account, kind, page, pageSize = 50) {
+    await this.ensureLibrary(account);
+    const offset = Math.max(0, Number(page) || 0) * pageSize;
+    const params = new URLSearchParams({
+      account: account.id,
+      limit: String(pageSize),
+      offset: String(offset),
+      sort: "added",
+      order: "desc",
+    });
+    const payload = await this.request(`/api/v1/apple-library/${kind}?${params}`);
+    return {
+      items: Array.isArray(payload?.items) ? payload.items : [],
+      total: Number.isFinite(Number(payload?.total)) ? Number(payload.total) : 0,
+    };
+  }
+
+  async listUserPlaylists(page = 0) {
+    const account = await this.activeAccount();
+    if (!account) return { playlists: [] };
+    const { items, total } = await this.libraryPage(account, "playlists", page, 50);
+    const playlists = [];
+    for (const item of items) {
+      const mapped = mapLibraryPlaylist(item);
+      if (!mapped) continue;
+      playlists.push(mapped);
+      this.playlistMeta.set(mapped.remoteId, {
+        name: mapped.title,
+        artworkUrl: mapped.artworkUrl,
+      });
+    }
+    const response = { playlists };
+    const offset = Math.max(0, Number(page) || 0) * 50;
+    if (total > offset + items.length) response.nextPage = Number(page) + 1;
+    return response;
+  }
+
+  async playlistTracks(account, playlistId) {
+    const params = new URLSearchParams({ account: account.id });
+    const payload = await this.request(
+      `/api/v1/apple-library/playlists/${encodeURIComponent(playlistId)}/tracks?${params}`,
+      { timeoutMs: 15_000 },
+    );
+    return Array.isArray(payload?.items) ? payload.items : [];
+  }
+
+  async getPlaylist(playlistId) {
+    const id = String(playlistId || "").trim();
+    if (!id) return null;
+    const account = await this.activeAccount();
+    if (!account) return null;
+    await this.ensureLibrary(account);
+    let meta = this.playlistMeta.get(id);
+    if (!meta) {
+      const { items } = await this.libraryPage(account, "playlists", 0, 200);
+      for (const item of items) {
+        const mapped = mapLibraryPlaylist(item);
+        if (!mapped) continue;
+        this.playlistMeta.set(mapped.remoteId, {
+          name: mapped.title,
+          artworkUrl: mapped.artworkUrl,
+        });
+        if (mapped.remoteId === id) {
+          meta = this.playlistMeta.get(id);
+        }
+      }
+    }
+    const rawTracks = await this.playlistTracks(account, id);
+    const tracks = rawTracks.map(mapLibraryTrack).filter(Boolean);
+    const playlist = {
+      kind: "playlist",
+      remoteId: id,
+      title: meta?.name || "Lista de Apple Music",
+      trackCount: tracks.length,
+      ...(meta?.artworkUrl ? { artworkUrl: meta.artworkUrl } : {}),
+    };
+    return { playlist, tracks, incomplete: false };
+  }
+
+  async getLikes(page = 0) {
+    const account = await this.activeAccount();
+    if (!account) return { tracks: [] };
+    await this.ensureLibrary(account);
+    const { items } = await this.libraryPage(account, "playlists", 0, 200);
+    const favorites = items.find((item) => item?.playlist_kind === "favorites");
+    if (!favorites?.id) return { tracks: [] };
+    const rawTracks = await this.playlistTracks(account, favorites.id);
+    const all = rawTracks.map(mapLibraryTrack).filter(Boolean);
+    const offset = Math.max(0, Number(page) || 0) * 50;
+    const tracks = all.slice(offset, offset + 50);
+    return all.length > offset + tracks.length
+      ? { tracks, nextPage: Number(page) + 1 }
+      : { tracks };
+  }
+
+  async getSubscriptions(page = 0) {
+    const account = await this.activeAccount();
+    if (!account) return { artists: [], tracks: [] };
+    const { items, total } = await this.libraryPage(account, "artists", page, 50);
+    const artists = items.map(mapLibraryArtist).filter(Boolean);
+    const offset = Math.max(0, Number(page) || 0) * 50;
+    const response = { artists, tracks: [] };
+    if (total > offset + items.length) response.nextPage = Number(page) + 1;
+    return response;
+  }
+
   getNativeFile(remoteId) {
     return this.validCachedFile(String(remoteId || ""));
   }
@@ -518,4 +738,7 @@ export class AmdlBridge {
 export const amdlHelpers = {
   albumFileFor,
   codecDetails,
+  mapLibraryArtist,
+  mapLibraryPlaylist,
+  mapLibraryTrack,
 };

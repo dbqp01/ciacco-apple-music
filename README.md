@@ -4,7 +4,7 @@ Sidecar HTTP comunitario para Ciacco. No es una integración oficial de Apple.
 Reemplaza el antiguo plugin de previews por dos caminos de audio completo:
 invitado sin cuenta y nativo ALAC/FLAC con una cuenta Apple Music.
 
-## Qué funciona en 0.3.0
+## Qué funciona en 0.4.0
 
 - Catálogo público de Apple Music mediante iTunes Search/Lookup y listas RSS
   públicas en `rss.marketingtools.apple.com`: inicio, búsqueda, álbumes,
@@ -24,6 +24,10 @@ invitado sin cuenta y nativo ALAC/FLAC con una cuenta Apple Music.
   la descarga aún no terminó, la reproducción responde por el modo invitado de
   YouTube Music y la descarga nativa sigue en segundo plano. El siguiente
   intento ya usa el archivo nativo cacheado.
+- Con la misma cuenta, **Importar** lee la biblioteca de Apple Music desde la
+  caché local de AMDL: playlists, la lista **Favoritos** como «Me gusta» y
+  artistas seguidos. La primera importación activa `apple_library` y lanza una
+  sincronización en segundo plano; no descarga audio.
 - Nunca se devuelve `previewUrl` de iTunes como canción completa. Si no hay
   coincidencia invitado segura, se devuelve `not_available`.
 - El catálogo instala y verifica cuatro artefactos: `ciacco-apple-music.exe`,
@@ -36,7 +40,7 @@ invitado sin cuenta y nativo ALAC/FLAC con una cuenta Apple Music.
 | Catálogo e inicio | No | — | Metadatos públicos de Apple |
 | Reproducción completa invitada | No | — | Coincidencia completa en YouTube Music; no es audio nativo de Apple |
 | Reproducción nativa ALAC/FLAC | Sí | Apple Music con suscripción activa | FairPlay descifrado por AMDL; FLAC/ALAC cacheado y servido por Range |
-| Importar biblioteca de Apple Music | Sí | Apple Music con suscripción activa | Pendiente |
+| Importar favoritos, playlists y artistas | Sí | Apple Music con suscripción activa | Sincroniza la biblioteca a la caché local de AMDL; no descarga audio |
 
 `lossless` se declara verdadero porque el modo nativo entrega audio sin pérdida;
 el modo invitado informa su `mime`/`bitrate` reales y se etiqueta como audio
@@ -78,9 +82,9 @@ bun build src/server.mjs --compile --outfile dist/ciacco-apple-music.exe
 ```
 
 Las pruebas cubren catálogo, RSS canónico, auth invitado, arranque/consulta de
-AMDL, descarga nativa simulada, selección de archivo cacheado, `Range`/`206` y
-rechazo de previews. La descarga FairPlay real requiere una cuenta Apple Music
-del usuario.
+AMDL, descarga nativa simulada, selección de archivo cacheado, `Range`/`206`,
+importación de favoritos/playlists/artistas y rechazo de previews. La descarga
+FairPlay real requiere una cuenta Apple Music del usuario.
 
 ## Licencia
 
