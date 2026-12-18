@@ -79,3 +79,51 @@ test("catalog pagination and identifiers stay bounded", async () => {
     /Identificador de Apple Music no válido/,
   );
 });
+
+test("home uses the canonical Apple RSS host without a redirect", async () => {
+  const seen = [];
+  const catalog = new AppleCatalog({
+    fetch: async (input) => {
+      const url = new URL(String(input));
+      seen.push(url.hostname);
+      assert.equal(url.hostname, "rss.marketingtools.apple.com");
+      if (url.pathname.endsWith("/songs.json")) {
+        return jsonResponse({
+          feed: {
+            results: [
+              {
+                id: "1",
+                name: "One More Time",
+                artistName: "Daft Punk",
+                artworkUrl100: "https://is1-ssl.mzstatic.com/image/100x100bb.jpg",
+              },
+            ],
+          },
+        });
+      }
+      return jsonResponse({
+        feed: {
+          results: [
+            {
+              id: "302127",
+              name: "Discovery",
+              artistName: "Daft Punk",
+            },
+          ],
+        },
+      });
+    },
+  });
+  const home = await catalog.getHome();
+  assert.deepEqual(
+    home.shelves.map((shelf) => [shelf.id, shelf.items.length]),
+    [
+      ["apple-most-played-songs", 1],
+      ["apple-most-played-albums", 1],
+    ],
+  );
+  assert.deepEqual(seen.sort(), [
+    "rss.marketingtools.apple.com",
+    "rss.marketingtools.apple.com",
+  ]);
+});

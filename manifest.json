@@ -1,7 +1,7 @@
 {
   "id": "apple-music",
   "name": "Apple Music (comunitario)",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Conector comunitario no oficial de Apple Music. El catálogo público funciona sin cuenta. En modo invitado reproduce canciones completas mediante una coincidencia estricta en YouTube Music, etiquetada como audio alterno; nunca usa las previews de 30 s de iTunes como canción completa. El audio nativo ALAC/FairPlay con AMDL requiere una cuenta Apple Music con suscripción activa y todavía no forma parte de esta versión.",
   "author": "Comunidad de Ciacco",
   "license": "MIT",
@@ -19,6 +19,7 @@
   "allowedDomains": [
     "itunes.apple.com",
     "rss.applemarketingtools.com",
+    "rss.marketingtools.apple.com",
     "*.mzstatic.com"
   ],
   "allowLocalhost": true,
@@ -29,8 +30,8 @@
   "service": {
     "artifacts": [
       {
-        "url": "https://github.com/dbqp01/ciacco-apple-music/releases/download/v0.2.1/ciacco-apple-music.exe",
-        "sha256": "9cb2f66dfc8e83d0f61892de04e27986cccb59eb5608c06e32c88aa5630302d5",
+        "url": "https://github.com/dbqp01/ciacco-apple-music/releases/download/v0.2.2/ciacco-apple-music.exe",
+        "sha256": "b6fb2d744b65b34c4612166362c2d1812fe24fc9654acc99606eb3342d1deb7e",
         "file": "ciacco-apple-music.exe"
       },
       {

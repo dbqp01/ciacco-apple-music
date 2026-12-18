@@ -4,10 +4,10 @@ Sidecar HTTP comunitario para Ciacco. No es una integración oficial de Apple.
 Esta versión sustituye el antiguo plugin de previews por reproducción completa
 en modo invitado, sin pedir una cuenta.
 
-## Qué funciona en 0.2.1
+## Qué funciona en 0.2.2
 
 - Catálogo público de Apple Music mediante iTunes Search/Lookup y listas RSS
-  públicas: inicio, búsqueda de canciones, álbumes y artistas, detalle de álbum
+  públicas en el host canónico `rss.marketingtools.apple.com`: inicio, búsqueda de canciones, álbumes y artistas, detalle de álbum
   y artista.
 - Modo invitado sin cuenta: reproduce la canción completa buscando una
   coincidencia estricta por título, artista y duración en YouTube Music. El

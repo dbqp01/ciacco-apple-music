@@ -3,9 +3,9 @@ import { ProviderError, readLimitedJson } from "@ciacco/provider-kit";
 const SEARCH_URL = "https://itunes.apple.com/search";
 const LOOKUP_URL = "https://itunes.apple.com/lookup";
 const HOME_SONGS =
-  "https://rss.applemarketingtools.com/api/v2/us/music/most-played/12/songs.json";
+  "https://rss.marketingtools.apple.com/api/v2/us/music/most-played/12/songs.json";
 const HOME_ALBUMS =
-  "https://rss.applemarketingtools.com/api/v2/us/music/most-played/12/albums.json";
+  "https://rss.marketingtools.apple.com/api/v2/us/music/most-played/12/albums.json";
 const PAGE_SIZE = 25;
 const MAX_ID = /^\d{1,20}$/;
 
