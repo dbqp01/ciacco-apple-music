@@ -41,6 +41,14 @@ export function createPluginServer(options = {}) {
       ...(options.fetch ? { client: undefined } : {}),
     });
   const expectedHost = new URL(origin).host;
+  const guestAuthStatus = () => ({
+    authenticated: false,
+    libraryImportAvailable: false,
+    method: "guest",
+    state: "idle",
+    error:
+      "Modo invitado: no hace falta cuenta para el catálogo ni para el audio por YouTube Music.",
+  });
 
   const server = createHttpServer(async (request, response) => {
     try {
@@ -76,6 +84,23 @@ export function createPluginServer(options = {}) {
             url.searchParams.get("page") || 0,
           ),
         );
+        return;
+      }
+      if (url.pathname === "/v1/auth/status") {
+        if (method !== "GET") return methodNotAllowed(response, "GET");
+        sendJson(response, 200, guestAuthStatus());
+        return;
+      }
+      if (url.pathname === "/v1/auth/device") {
+        if (method !== "POST") return methodNotAllowed(response, "POST");
+        await readJsonBody(request).catch(() => ({}));
+        sendJson(response, 200, guestAuthStatus());
+        return;
+      }
+      if (url.pathname === "/v1/auth/logout") {
+        if (method !== "POST") return methodNotAllowed(response, "POST");
+        await readJsonBody(request).catch(() => ({}));
+        sendJson(response, 200, guestAuthStatus());
         return;
       }
       if (url.pathname === "/v1/streams/resolve") {

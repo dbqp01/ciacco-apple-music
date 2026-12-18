@@ -78,3 +78,30 @@ test("Apple Music resolve endpoint never returns the iTunes preview", async () =
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("Apple Music exposes guest auth for local credential discovery without a fake account", async () => {
+  const port = await freePort();
+  const origin = `http://127.0.0.1:${port}`;
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "ciacco-apple-auth-"));
+  const server = createPluginServer({
+    origin,
+    dataDir: directory,
+    sidecarToken: "apm_test",
+    env: {},
+    youtube: { async close() {} },
+  });
+  await new Promise((resolve) => server.listen(port, "127.0.0.1", resolve));
+  try {
+    const response = await fetch(`${origin}/v1/auth/status`, {
+      headers: { Authorization: "Bearer apm_test" },
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.authenticated, false);
+    assert.equal(body.method, "guest");
+    assert.match(body.error, /Modo invitado/);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});

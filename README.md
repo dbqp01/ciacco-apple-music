@@ -4,7 +4,7 @@ Sidecar HTTP comunitario para Ciacco. No es una integración oficial de Apple.
 Esta versión sustituye el antiguo plugin de previews por reproducción completa
 en modo invitado, sin pedir una cuenta.
 
-## Qué funciona en 0.2.0
+## Qué funciona en 0.2.1
 
 - Catálogo público de Apple Music mediante iTunes Search/Lookup y listas RSS
   públicas: inicio, búsqueda de canciones, álbumes y artistas, detalle de álbum
@@ -20,6 +20,9 @@ en modo invitado, sin pedir una cuenta.
   Music, `ciacco-ytm-bridge.exe` y `yt-dlp.exe`. El sidecar reutiliza un bridge
   de YouTube Music ya iniciado o arranca una instancia privada en un puerto
   libre.
+- El plugin declara `auth` solo para que el host descubra la credencial local
+  del sidecar. Su estado es `method: "guest"`: la UI muestra «Modo invitado» y
+  no pide una cuenta ficticia.
 
 ## Cuenta y calidad
 
