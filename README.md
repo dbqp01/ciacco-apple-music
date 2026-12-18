@@ -4,7 +4,7 @@ Sidecar HTTP comunitario para Ciacco. No es una integración oficial de Apple.
 Reemplaza el antiguo plugin de previews por dos caminos de audio completo:
 invitado sin cuenta y nativo ALAC/FLAC con una cuenta Apple Music.
 
-## Qué funciona en 0.4.0
+## Qué funciona en 0.4.1
 
 - Catálogo público de Apple Music mediante iTunes Search/Lookup y listas RSS
   públicas en `rss.marketingtools.apple.com`: inicio, búsqueda, álbumes,

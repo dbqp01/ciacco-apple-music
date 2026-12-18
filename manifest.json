@@ -1,7 +1,7 @@
 {
   "id": "apple-music",
   "name": "Apple Music (comunitario)",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Conector comunitario no oficial de Apple Music. El catálogo público funciona sin cuenta y el modo invitado reproduce canciones completas mediante una coincidencia estricta en YouTube Music, etiquetada como audio alterno; nunca usa las previews de 30 s de iTunes como canción completa. Al conectar una cuenta Apple Music con suscripción activa, AMDL como proceso externo AGPL descarga/descifra ALAC y lo entrega como FLAC nativo cacheado con Range/206, y permite importar Favoritos, playlists y artistas seguidos. Login por navegador en la consola local de AMDL, con 2FA, sin copiar cookies.",
   "author": "Comunidad de Ciacco",
   "license": "MIT",
@@ -40,12 +40,12 @@
   "service": {
     "artifacts": [
       {
-        "url": "https://github.com/dbqp01/ciacco-apple-music/releases/download/v0.4.0/ciacco-apple-music.exe",
-        "sha256": "6827e0638e6f813b2323e7cb929cac84591c0ffb8e82011a4fe2684eb3b01854",
+        "url": "https://github.com/dbqp01/ciacco-apple-music/releases/download/v0.4.1/ciacco-apple-music.exe",
+        "sha256": "2bb7427c5a84286c6e533720dce88433a9056161679095e308d892530d0a78a1",
         "file": "ciacco-apple-music.exe"
       },
       {
-        "url": "https://github.com/dbqp01/ciacco-apple-music/releases/download/v0.4.0/amdl.exe",
+        "url": "https://github.com/dbqp01/ciacco-apple-music/releases/download/v0.4.1/amdl.exe",
         "sha256": "da72692e129ddf7a66fc589cd6a48e4c30c0ef27303483027e0eae993d6ef14c",
         "file": "amdl.exe"
       },

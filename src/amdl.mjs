@@ -613,8 +613,8 @@ export class AmdlBridge {
       account: account.id,
       limit: String(pageSize),
       offset: String(offset),
-      sort: "added",
-      order: "desc",
+      sort: kind === "artists" ? "name" : "added",
+      order: kind === "artists" ? "asc" : "desc",
     });
     const payload = await this.request(`/api/v1/apple-library/${kind}?${params}`);
     return {

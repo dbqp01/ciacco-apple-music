@@ -269,6 +269,8 @@ test("AMDL imports favorites, playlists and followed artists from the Apple libr
           });
         }
         if (url.pathname === "/api/v1/apple-library/artists") {
+          assert.equal(url.searchParams.get("sort"), "name");
+          assert.equal(url.searchParams.get("order"), "asc");
           return jsonResponse({
             total: 1,
             items: [
