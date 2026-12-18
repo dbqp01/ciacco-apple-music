@@ -1,23 +1,51 @@
 {
-  "id": "apple-music-preview",
-  "name": "Apple Music (previews)",
-  "version": "0.1.0",
-  "description": "Catálogo público y previews de Apple Music sin cuenta. No reproduce pistas completas ni usa FairPlay/MusicKit.",
+  "id": "apple-music",
+  "name": "Apple Music (comunitario)",
+  "version": "0.2.0",
+  "description": "Conector comunitario no oficial de Apple Music. El catálogo público funciona sin cuenta. En modo invitado reproduce canciones completas mediante una coincidencia estricta en YouTube Music, etiquetada como audio alterno; nunca usa las previews de 30 s de iTunes como canción completa. El audio nativo ALAC/FairPlay con AMDL requiere una cuenta Apple Music con suscripción activa y todavía no forma parte de esta versión.",
   "author": "Comunidad de Ciacco",
   "license": "MIT",
   "apiVersion": 1,
-  "runtime": "js",
-  "entry": "index.js",
-  "capabilities": ["home", "search", "stream"],
+  "runtime": "http",
+  "endpoint": "http://127.0.0.1:7410",
+  "capabilities": ["home", "health", "search", "stream", "download"],
+  "lossless": false,
+  "accountRequirements": {
+    "catalog": "Sin cuenta (catálogo público de Apple Music)",
+    "audio": "Sin cuenta en modo invitado; reproduce una coincidencia completa en YouTube Music, no audio nativo de Apple",
+    "lossless": "No en modo invitado; ALAC/FairPlay requiere Apple Music con suscripción activa y AMDL",
+    "import": "No disponible todavía"
+  },
   "allowedDomains": [
     "itunes.apple.com",
     "rss.applemarketingtools.com",
-    "*.apple.com",
     "*.mzstatic.com"
   ],
-  "allowLocalhost": false,
-  "sessionOnly": true,
+  "allowLocalhost": true,
   "defaultEnabled": false,
   "configSchema": [],
-  "accentColor": "#FA2D48"
+  "icon": "music",
+  "accentColor": "#FA2D48",
+  "service": {
+    "artifacts": [
+      {
+        "url": "https://github.com/dbqp01/ciacco-apple-music/releases/download/v0.2.0/ciacco-apple-music.exe",
+        "sha256": "8cefc667d4b2680a1edef7ded365bef3e9db68565d9ed92ab44313382d146a7c",
+        "file": "ciacco-apple-music.exe"
+      },
+      {
+        "url": "https://github.com/dbqp01/ciacco-ytm-bridge/releases/download/v0.5.3/ciacco-ytm-bridge.exe",
+        "sha256": "d3369d9f6234f49a2176ce034bf18d808352b8ead2960230c54e9403b6708fe4",
+        "file": "ciacco-ytm-bridge.exe"
+      },
+      {
+        "url": "https://github.com/dbqp01/ciacco-ytm-bridge/releases/download/v0.5.3/yt-dlp.exe",
+        "sha256": "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6",
+        "file": "yt-dlp.exe"
+      }
+    ],
+    "executable": "ciacco-apple-music.exe",
+    "args": [],
+    "startupTimeoutMs": 20000
+  }
 }
