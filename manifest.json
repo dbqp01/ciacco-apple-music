@@ -1,0 +1,23 @@
+{
+  "id": "apple-music-preview",
+  "name": "Apple Music (previews)",
+  "version": "0.1.0",
+  "description": "Catálogo público y previews de Apple Music sin cuenta. No reproduce pistas completas ni usa FairPlay/MusicKit.",
+  "author": "Comunidad de Ciacco",
+  "license": "MIT",
+  "apiVersion": 1,
+  "runtime": "js",
+  "entry": "index.js",
+  "capabilities": ["home", "search", "stream"],
+  "allowedDomains": [
+    "itunes.apple.com",
+    "rss.applemarketingtools.com",
+    "*.apple.com",
+    "*.mzstatic.com"
+  ],
+  "allowLocalhost": false,
+  "sessionOnly": true,
+  "defaultEnabled": false,
+  "configSchema": [],
+  "accentColor": "#FA2D48"
+}
