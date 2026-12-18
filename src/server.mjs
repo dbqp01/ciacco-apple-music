@@ -1,11 +1,14 @@
 import { createServer as createHttpServer } from "node:http";
+import { createReadStream, promises as fs } from "node:fs";
 import path from "node:path";
+import { pipeline } from "node:stream/promises";
 import { pathToFileURL } from "node:url";
 import {
   bearerToken,
   loadOrCreateSidecarToken,
   ManagedYoutubeBridge,
   methodNotAllowed,
+  parseRangeHeader,
   pluginDataDir,
   ProviderError,
   readJsonBody,
@@ -14,10 +17,59 @@ import {
   tokensMatch,
   YoutubeError,
 } from "@ciacco/provider-kit";
+import { AmdlBridge } from "./amdl.mjs";
 import { AppleCatalog } from "./catalog.mjs";
 
 const PLUGIN_ID = "apple-music";
 const DEFAULT_ORIGIN = "http://127.0.0.1:7410";
+
+async function serveNativeFile(request, response, record) {
+  let stat;
+  try {
+    stat = await fs.stat(record.path);
+  } catch {
+    stat = null;
+  }
+  if (!stat?.isFile() || stat.size <= 0) {
+    sendError(response, 404, "not_available", "El archivo nativo ya no está disponible.");
+    return;
+  }
+  const total = stat.size;
+  let requested;
+  try {
+    requested = parseRangeHeader(request.headers.range);
+  } catch (error) {
+    response.writeHead(error.statusCode || 416, { "Accept-Ranges": "bytes" });
+    response.end(error.message);
+    return;
+  }
+  let start = 0;
+  let end = total - 1;
+  if (requested?.kind === "suffix") {
+    start = Math.max(0, total - requested.length);
+  } else if (requested?.kind === "bounded") {
+    start = requested.start;
+    end = requested.end === null ? total - 1 : Math.min(requested.end, total - 1);
+  }
+  if (!Number.isSafeInteger(start) || start < 0 || start >= total || end < start) {
+    response.writeHead(416, { "Content-Range": `bytes */${total}` });
+    response.end();
+    return;
+  }
+  const headers = {
+    "Content-Type": record.mime || "application/octet-stream",
+    "Content-Length": String(end - start + 1),
+    "Accept-Ranges": "bytes",
+    "Cache-Control": "no-store",
+  };
+  if (requested) headers["Content-Range"] = `bytes ${start}-${end}/${total}`;
+  response.writeHead(requested ? 206 : 200, headers);
+  if (request.method === "HEAD") {
+    response.end();
+    return;
+  }
+  await pipeline(createReadStream(record.path, { start, end }), response);
+}
 
 export function createPluginServer(options = {}) {
   const origin = options.origin || DEFAULT_ORIGIN;
@@ -40,6 +92,7 @@ export function createPluginServer(options = {}) {
       env,
       ...(options.fetch ? { client: undefined } : {}),
     });
+  const amdl = options.amdl || new AmdlBridge({ dataDir: directory, env });
   const expectedHost = new URL(origin).host;
   const guestAuthStatus = () => ({
     authenticated: false,
@@ -62,6 +115,23 @@ export function createPluginServer(options = {}) {
       if (url.pathname === "/v1/health") {
         if (method !== "GET") return methodNotAllowed(response, "GET");
         sendJson(response, 200, { status: "ok" });
+        return;
+      }
+      const nativePath = /^\/v1\/native\/(\d{1,20})$/.exec(url.pathname);
+      if (nativePath) {
+        if (!["GET", "HEAD"].includes(method)) {
+          return methodNotAllowed(response, "GET, HEAD");
+        }
+        const record = amdl.getNativeFile?.(nativePath[1]) || null;
+        if (!record) {
+          sendError(response, 404, "not_available", "Stream nativo no encontrado.");
+          return;
+        }
+        if (!tokensMatch(presented, record.secret)) {
+          sendError(response, 401, "invalid_token", "Credencial de stream inválida");
+          return;
+        }
+        await serveNativeFile(request, response, record);
         return;
       }
       if (!tokensMatch(presented, token)) {
@@ -88,19 +158,31 @@ export function createPluginServer(options = {}) {
       }
       if (url.pathname === "/v1/auth/status") {
         if (method !== "GET") return methodNotAllowed(response, "GET");
-        sendJson(response, 200, guestAuthStatus());
+        sendJson(
+          response,
+          200,
+          (await amdl.authStatus?.().catch(() => null)) || guestAuthStatus(),
+        );
         return;
       }
       if (url.pathname === "/v1/auth/device") {
         if (method !== "POST") return methodNotAllowed(response, "POST");
         await readJsonBody(request).catch(() => ({}));
-        sendJson(response, 200, guestAuthStatus());
+        sendJson(
+          response,
+          200,
+          (await amdl.beginAuth?.().catch(() => null)) || guestAuthStatus(),
+        );
         return;
       }
       if (url.pathname === "/v1/auth/logout") {
         if (method !== "POST") return methodNotAllowed(response, "POST");
         await readJsonBody(request).catch(() => ({}));
-        sendJson(response, 200, guestAuthStatus());
+        sendJson(
+          response,
+          200,
+          (await amdl.logout?.().catch(() => null)) || guestAuthStatus(),
+        );
         return;
       }
       if (url.pathname === "/v1/streams/resolve") {
@@ -110,6 +192,17 @@ export function createPluginServer(options = {}) {
         const quality = body?.quality == null ? null : String(body.quality);
         if (!remoteId) {
           throw new ProviderError(400, "invalid_argument", "Falta remoteId de la pista.");
+        }
+        const native = await amdl.resolveNative?.(remoteId, quality).catch(() => null);
+        if (native) {
+          sendJson(response, 200, {
+            url: `${origin}/v1/native/${remoteId}`,
+            headers: { Authorization: `Bearer ${native.secret}` },
+            mime: native.mime,
+            ...(native.bitrate ? { bitrate: native.bitrate } : {}),
+            source: native.source,
+          });
+          return;
         }
         const track = await catalog.getTrack(remoteId);
         sendJson(response, 200, await youtube.resolveTrack(track, quality));
@@ -146,6 +239,7 @@ export function createPluginServer(options = {}) {
   });
   server.on("close", () => {
     Promise.resolve(youtube.close?.()).catch(() => {});
+    Promise.resolve(amdl.close?.()).catch(() => {});
   });
   return server;
 }

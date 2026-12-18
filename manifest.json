@@ -1,19 +1,19 @@
 {
   "id": "apple-music",
   "name": "Apple Music (comunitario)",
-  "version": "0.2.2",
-  "description": "Conector comunitario no oficial de Apple Music. El catálogo público funciona sin cuenta. En modo invitado reproduce canciones completas mediante una coincidencia estricta en YouTube Music, etiquetada como audio alterno; nunca usa las previews de 30 s de iTunes como canción completa. El audio nativo ALAC/FairPlay con AMDL requiere una cuenta Apple Music con suscripción activa y todavía no forma parte de esta versión.",
+  "version": "0.3.0",
+  "description": "Conector comunitario no oficial de Apple Music. El catálogo público funciona sin cuenta y el modo invitado reproduce canciones completas mediante una coincidencia estricta en YouTube Music, etiquetada como audio alterno; nunca usa las previews de 30 s de iTunes como canción completa. Al conectar una cuenta Apple Music con suscripción activa, AMDL como proceso externo AGPL descarga/descifra ALAC y lo entrega como FLAC nativo cacheado con Range/206. Login por navegador en la consola local de AMDL, con 2FA, sin copiar cookies.",
   "author": "Comunidad de Ciacco",
   "license": "MIT",
   "apiVersion": 1,
   "runtime": "http",
   "endpoint": "http://127.0.0.1:7410",
   "capabilities": ["home", "health", "search", "stream", "download", "auth"],
-  "lossless": false,
+  "lossless": true,
   "accountRequirements": {
     "catalog": "Sin cuenta (catálogo público de Apple Music)",
-    "audio": "Sin cuenta en modo invitado; reproduce una coincidencia completa en YouTube Music, no audio nativo de Apple",
-    "lossless": "No en modo invitado; ALAC/FairPlay requiere Apple Music con suscripción activa y AMDL",
+    "audio": "Sin cuenta en modo invitado por YouTube Music; con cuenta Apple Music activa usa AMDL como audio nativo",
+    "lossless": "Cuenta Apple Music con suscripción activa; AMDL entrega ALAC/FLAC nativo y lo cachea",
     "import": "No disponible todavía"
   },
   "allowedDomains": [
@@ -30,9 +30,14 @@
   "service": {
     "artifacts": [
       {
-        "url": "https://github.com/dbqp01/ciacco-apple-music/releases/download/v0.2.2/ciacco-apple-music.exe",
-        "sha256": "b6fb2d744b65b34c4612166362c2d1812fe24fc9654acc99606eb3342d1deb7e",
+        "url": "https://github.com/dbqp01/ciacco-apple-music/releases/download/v0.3.0/ciacco-apple-music.exe",
+        "sha256": "5d6da67674707d9a710259e73a000b87b89e4f2dc25a4f221ff9ac9af2fb8150",
         "file": "ciacco-apple-music.exe"
+      },
+      {
+        "url": "https://github.com/dbqp01/ciacco-apple-music/releases/download/v0.3.0/amdl.exe",
+        "sha256": "da72692e129ddf7a66fc589cd6a48e4c30c0ef27303483027e0eae993d6ef14c",
+        "file": "amdl.exe"
       },
       {
         "url": "https://github.com/dbqp01/ciacco-ytm-bridge/releases/download/v0.5.3/ciacco-ytm-bridge.exe",

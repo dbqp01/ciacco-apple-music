@@ -105,3 +105,72 @@ test("Apple Music exposes guest auth for local credential discovery without a fa
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("Apple Music serves a verified native file with HTTP Range", async () => {
+  const port = await freePort();
+  const origin = `http://127.0.0.1:${port}`;
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "ciacco-apple-native-"));
+  const filePath = path.join(directory, "native.flac");
+  fs.writeFileSync(filePath, Buffer.alloc(8192, 3));
+  const nativeRecord = {
+    path: filePath,
+    mime: "audio/flac",
+    bitrate: 1022,
+    source: "Apple Music nativo (FLAC)",
+    secret: "native_secret",
+  };
+  const server = createPluginServer({
+    origin,
+    dataDir: directory,
+    sidecarToken: "apm_test",
+    env: {},
+    catalog: {
+      async getTrack() {
+        throw new Error("guest catalog should not be called for native playback");
+      },
+    },
+    youtube: {
+      async resolveTrack() {
+        throw new Error("guest fallback should not be called for native playback");
+      },
+      async close() {},
+    },
+    amdl: {
+      async resolveNative() {
+        return nativeRecord;
+      },
+      getNativeFile(id) {
+        return id === "697195462" ? nativeRecord : null;
+      },
+      async close() {},
+    },
+  });
+  await new Promise((resolve) => server.listen(port, "127.0.0.1", resolve));
+  try {
+    const resolvedResponse = await fetch(`${origin}/v1/streams/resolve`, {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer apm_test",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ remoteId: "697195462", quality: "lossless" }),
+    });
+    assert.equal(resolvedResponse.status, 200);
+    const resolved = await resolvedResponse.json();
+    assert.equal(resolved.mime, "audio/flac");
+    assert.equal(resolved.source, "Apple Music nativo (FLAC)");
+    assert.equal(resolved.headers.Authorization, "Bearer native_secret");
+    const rangeResponse = await fetch(resolved.url, {
+      headers: {
+        Authorization: resolved.headers.Authorization,
+        Range: "bytes=0-1023",
+      },
+    });
+    assert.equal(rangeResponse.status, 206);
+    assert.equal(rangeResponse.headers.get("content-range"), "bytes 0-1023/8192");
+    assert.equal((await rangeResponse.arrayBuffer()).byteLength, 1024);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});

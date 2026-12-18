@@ -1,28 +1,33 @@
 # Apple Music para Ciacco
 
 Sidecar HTTP comunitario para Ciacco. No es una integración oficial de Apple.
-Esta versión sustituye el antiguo plugin de previews por reproducción completa
-en modo invitado, sin pedir una cuenta.
+Reemplaza el antiguo plugin de previews por dos caminos de audio completo:
+invitado sin cuenta y nativo ALAC/FLAC con una cuenta Apple Music.
 
-## Qué funciona en 0.2.2
+## Qué funciona en 0.3.0
 
 - Catálogo público de Apple Music mediante iTunes Search/Lookup y listas RSS
-  públicas en el host canónico `rss.marketingtools.apple.com`: inicio, búsqueda de canciones, álbumes y artistas, detalle de álbum
-  y artista.
-- Modo invitado sin cuenta: reproduce la canción completa buscando una
-  coincidencia estricta por título, artista y duración en YouTube Music. El
-  resultado se devuelve mediante el proxy local `Range`/`206` del bridge y la UI
-  lo etiqueta como audio alterno de YouTube Music.
-- Se rechazan coincidencias con otra versión o duración. Si no hay una
-  coincidencia segura, se devuelve `not_available`; nunca se usa una preview de
-  30 segundos de iTunes como canción completa.
-- El catálogo de Ciacco instala y verifica tres artefactos: el sidecar de Apple
-  Music, `ciacco-ytm-bridge.exe` y `yt-dlp.exe`. El sidecar reutiliza un bridge
-  de YouTube Music ya iniciado o arranca una instancia privada en un puerto
-  libre.
-- El plugin declara `auth` solo para que el host descubra la credencial local
-  del sidecar. Su estado es `method: "guest"`: la UI muestra «Modo invitado» y
-  no pide una cuenta ficticia.
+  públicas en `rss.marketingtools.apple.com`: inicio, búsqueda, álbumes,
+  artistas y detalle.
+- **Modo invitado sin cuenta:** busca una coincidencia estricta por título,
+  artista y duración en YouTube Music y la sirve con `Range`/`206` mediante el
+  bridge local. La UI muestra el audio como `YouTube Music (coincidencia)`.
+- **Modo nativo con cuenta:** el sidecar arranca AMDL v2.6.2 en loopback con
+  una base y descargas aisladas. El botón **Conectar cuenta** abre la consola
+  web local de AMDL; el usuario inicia sesión con Apple ID y 2FA en el
+  navegador. Ciacco detecta la cuenta automáticamente, sin copiar cookies.
+- Con una cuenta Apple Music con suscripción activa, AMDL descarga y descifra
+  FairPlay en su proceso externo y entrega ALAC/FLAC nativo. El sidecar lo
+  cachea dentro de su perfil y lo sirve al motor de Ciacco con `Range`/`206`.
+  La UI muestra `Apple Music nativo (FLAC)` o el códec real.
+- El primer intento nativo espera un presupuesto corto (10 s por defecto). Si
+  la descarga aún no terminó, la reproducción responde por el modo invitado de
+  YouTube Music y la descarga nativa sigue en segundo plano. El siguiente
+  intento ya usa el archivo nativo cacheado.
+- Nunca se devuelve `previewUrl` de iTunes como canción completa. Si no hay
+  coincidencia invitado segura, se devuelve `not_available`.
+- El catálogo instala y verifica cuatro artefactos: `ciacco-apple-music.exe`,
+  `amdl.exe`, `ciacco-ytm-bridge.exe` y `yt-dlp.exe`.
 
 ## Cuenta y calidad
 
@@ -30,32 +35,39 @@ en modo invitado, sin pedir una cuenta.
 |---|---|---|---|
 | Catálogo e inicio | No | — | Metadatos públicos de Apple |
 | Reproducción completa invitada | No | — | Coincidencia completa en YouTube Music; no es audio nativo de Apple |
-| ALAC/FairPlay nativo con AMDL | Sí | Apple Music con suscripción activa | Pendiente de integrar AMDL como motor separado |
+| Reproducción nativa ALAC/FLAC | Sí | Apple Music con suscripción activa | FairPlay descifrado por AMDL; FLAC/ALAC cacheado y servido por Range |
 | Importar biblioteca de Apple Music | Sí | Apple Music con suscripción activa | Pendiente |
 
-`lossless` queda en `false` en modo invitado. Una coincidencia de YouTube no se
-presenta como ALAC de Apple. AMDL (AGPL-3.0) seguirá viviendo como proceso
-externo; no se copiará código suyo en `ciacco-core`.
+`lossless` se declara verdadero porque el modo nativo entrega audio sin pérdida;
+el modo invitado informa su `mime`/`bitrate` reales y se etiqueta como audio
+alterno. Una coincidencia de YouTube nunca se presenta como ALAC de Apple.
 
 ## Configuración
 
-El catálogo funciona sin configuración. `APPLE_STOREFRONT` permite cambiar el
-país usado en iTunes; por defecto es `US`.
+El catálogo funciona sin configuración. `APPLE_STOREFRONT` cambia el país de
+iTunes (por defecto `US`).
+
+AMDL se localiza junto al ejecutable del sidecar (`amdl.exe`). Para desarrollo
+puede indicarse `CIACCO_AMDL_BIN` o `AMDL_BIN`. El puerto y el directorio de
+datos son privados y aleatorios por perfil; no se usan el puerto 18080 ni la
+base global de AMDL.
 
 Para un bridge de YouTube Music ya iniciado pueden definirse
-`SPOTIFY_YTM_URL` y `SPOTIFY_YTM_TOKEN`, las mismas variables compartidas por
-el kit. En la instalación normal no hacen falta: el sidecar usa el bridge
-hermano o lo arranca con la credencial privada generada en memoria.
+`SPOTIFY_YTM_URL` y `SPOTIFY_YTM_TOKEN`, compartidas con el kit. En la
+instalación normal no hacen falta.
 
 ## Arquitectura
 
 ```text
 Ciacco -> /v1/* Apple Music sidecar -> iTunes/RSS (catálogo público)
-                                    \-> YouTube Music bridge (audio completo invitado)
+                                    |-> AMDL hijo (login navegador + FairPlay + ALAC/FLAC)
+                                    \-> YouTube Music bridge (invitado o fallback inmediato)
 ```
 
-El catálogo, el emparejamiento estricto y el proxy de audio están separados. El
-conector no guarda URLs firmadas ni presenta la preview de iTunes como stream.
+El sidecar mantiene separadas las credenciales de Apple, el token local de
+Ciacco y los secretos efímeros de cada stream. Los archivos nativos solo se
+sirven si su ruta real queda dentro del directorio de descargas privado de
+AMDL.
 
 ## Pruebas
 
@@ -65,12 +77,15 @@ npm test
 bun build src/server.mjs --compile --outfile dist/ciacco-apple-music.exe
 ```
 
-Las pruebas cubren el mapeo del catálogo, los límites de paginación, el rechazo
-de identificadores inválidos y que la resolución final nunca devuelve
-`previewUrl`. La prueba con una cuenta Apple real y AMDL requiere credenciales
+Las pruebas cubren catálogo, RSS canónico, auth invitado, arranque/consulta de
+AMDL, descarga nativa simulada, selección de archivo cacheado, `Range`/`206` y
+rechazo de previews. La descarga FairPlay real requiere una cuenta Apple Music
 del usuario.
 
 ## Licencia
 
 MIT. El bridge de YouTube Music es un proceso separado bajo
-GPL-3.0-or-later; AMDL, si se integra, quedará fuera del repositorio MIT.
+GPL-3.0-or-later. AMDL v2.6.2 es un ejecutable separado bajo AGPL-3.0; su
+licencia está en `LICENSE-AMDL` y su código fuente se publica en
+<https://github.com/AMDL-Web/apple-music-downloader>. No se copia código AGPL
+en este repositorio ni en `ciacco-core`.
